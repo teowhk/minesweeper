@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>지뢰찾기</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Noto+Sans+KR:wght@400;700&display=swap');
+
+    :root {
+      --bg: #0d0d0d;
+      --surface: #161616;
+      --panel: #1e1e1e;
+      --border: #2a2a2a;
+      --accent: #00ff88;
+      --accent-dim: #00cc66;
+      --danger: #ff3b3b;
+      --warn: #ffb347;
+      --text: #e8e8e8;
+      --text-dim: #777;
+      --cell-default: #1a2a1a;
+      --cell-hover: #1f351f;
+      --cell-revealed: #111;
+      --cell-mine: #3a0a0a;
+      --mono: 'Share Tech Mono', monospace;
+      --sans: 'Noto Sans KR', sans-serif;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px;
+      gap: 20px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+    }
+    header h1 {
+      font-family: var(--mono);
+      font-size: 2rem;
+      color: var(--accent);
+      letter-spacing: 0.15em;
+      text-shadow: 0 0 18px #00ff8866;
+    }
+    header p {
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      margin-top: 4px;
+      letter-spacing: 0.06em;
+    }
+
+    /* ── Toolbar ── */
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .toolbar select, .toolbar button {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      padding: 8px 14px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .toolbar select:hover, .toolbar button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .toolbar button.primary {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* ── Status bar ── */
+    .status-bar {
+      display: flex;
+      gap: 24px;
+      font-family: var(--mono);
+      font-size: 1.1rem;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 24px;
+    }
+    .status-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .status-item .label {
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      letter-spacing: 0.1em;
+    }
+    .status-item .value {
+      color: var(--accent);
+      font-size: 1.3rem;
+    }
+    #timer-val { min-width: 3ch; text-align: center; }
+
+    /* ── Board ── */
+    #board-wrap {
+      overflow: auto;
+      max-width: 100%;
+    }
+    #board {
+      display: grid;
+      gap: 2px;
+      user-select: none;
+    }
+    .cell {
+      width: 32px;
+      height: 32px;
+      background: var(--cell-default);
+      border: 1px solid #1f2f1f;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.08s;
+      position: relative;
+    }
+    .cell:hover:not(.revealed):not(.flagged) {
+      background: var(--cell-hover);
+      border-color: var(--accent);
+    }
+    .cell.revealed {
+      background: var(--cell-revealed);
+      border-color: #1a1a1a;
+      cursor: default;
+    }
+    .cell.flagged {
+      color: var(--warn);
+    }
+    .cell.mine-hit {
+      background: var(--cell-mine);
+    }
+    .cell.mine-revealed {
+      background: #1a0a0a;
+      color: var(--danger);
+    }
+    /* number colors */
+    .n1 { color: #4fc3f7; }
+    .n2 { color: #81c784; }
+    .n3 { color: #ef5350; }
+    .n4 { color: #7e57c2; }
+    .n5 { color: #ff7043; }
+    .n6 { color: #26c6da; }
+    .n7 { color: #ec407a; }
+    .n8 { color: #aaa; }
+
+    /* ── Overlay ── */
+    #overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #000000cc;
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    #overlay.show { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 32px;
+      width: 340px;
+      max-width: 95vw;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .modal h2 {
+      font-family: var(--mono);
+      font-size: 1.5rem;
+      text-align: center;
+    }
+    .modal h2.win { color: var(--accent); text-shadow: 0 0 16px #00ff8877; }
+    .modal h2.lose { color: var(--danger); text-shadow: 0 0 16px #ff3b3b77; }
+    .modal .result-stats {
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      color: var(--text-dim);
+      text-align: center;
+    }
+    .modal .result-stats span { color: var(--accent); }
+    .modal input[type="text"] {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 1rem;
+      padding: 10px 14px;
+      outline: none;
+      width: 100%;
+      transition: border-color 0.15s;
+    }
+    .modal input[type="text"]:focus { border-color: var(--accent); }
+    .modal .btn-row {
+      display: flex;
+      gap: 10px;
+    }
+    .modal button {
+      flex: 1;
+      padding: 10px;
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .modal button.save-btn {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .modal button:hover { opacity: 0.8; }
+    .modal .saving-msg {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      text-align: center;
+    }
+
+    /* ── Leaderboard panel ── */
+    #leaderboard {
+      width: 100%;
+      max-width: 560px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+    }
+    #leaderboard h3 {
+      font-family: var(--mono);
+      color: var(--accent);
+      font-size: 1rem;
+      letter-spacing: 0.12em;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .lb-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .lb-tab {
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text-dim);
+      transition: all 0.15s;
+    }
+    .lb-tab.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+    .lb-table th {
+      color: var(--text-dim);
+      text-align: left;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--border);
+      font-weight: normal;
+      letter-spacing: 0.08em;
+    }
+    .lb-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #1e1e1e;
+    }
+    .lb-table tr:last-child td { border-bottom: none; }
+    .lb-table .rank { color: var(--text-dim); width: 2ch; }
+    .lb-table .rank-1 { color: #ffd700; }
+    .lb-table .rank-2 { color: #c0c0c0; }
+    .lb-table .rank-3 { color: #cd7f32; }
+    .lb-table .name { color: var(--text); }
+    .lb-table .time { color: var(--accent); text-align: right; }
+    .lb-table .date { color: var(--text-dim); font-size: 0.7rem; text-align: right; }
+    .lb-empty {
+      color: var(--text-dim);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      text-align: center;
+      padding: 20px 0;
+    }
+    .lb-loading {
+      color: var(--text-dim);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      text-align: center;
+      padding: 20px 0;
+      animation: blink 1.2s step-start infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* ── Footer ── */
+    footer {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      text-align: center;
+      line-height: 1.8;
+    }
+    footer kbd {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>💣 MINESWEEPER</h1>
+  <p>지뢰를 피하고 순위에 이름을 올려라</p>
+</header>
+
+<div class="toolbar">
+  <select id="difficulty">
+    <option value="easy">쉬움 — 9×9 · 10개</option>
+    <option value="medium" selected>보통 — 16×16 · 40개</option>
+    <option value="hard">어려움 — 16×30 · 99개</option>
+  </select>
+  <button class="primary" onclick="newGame()">새 게임</button>
+  <button onclick="loadLeaderboard()">순위 새로고침</button>
+</div>
+
+<div class="status-bar">
+  <div class="status-item">
+    <span class="label">남은 지뢰</span>
+    <span class="value" id="mine-count">0</span>
+  </div>
+  <div class="status-item">
+    <span class="label">상태</span>
+    <span class="value" id="face">🙂</span>
+  </div>
+  <div class="status-item">
+    <span class="label">시간(초)</span>
+    <span class="value" id="timer-val">0</span>
+  </div>
+</div>
+
+<div id="board-wrap">
+  <div id="board"></div>
+</div>
+
+<!-- Result modal -->
+<div id="overlay">
+  <div class="modal">
+    <h2 id="result-title"></h2>
+    <div class="result-stats" id="result-stats"></div>
+    <div id="name-section">
+      <input type="text" id="player-name" placeholder="이름을 입력하세요" maxlength="16" />
+    </div>
+    <div class="btn-row">
+      <button class="save-btn" id="save-btn" onclick="saveScore()">기록 저장</button>
+      <button onclick="closeModal()">닫기</button>
+    </div>
+    <div class="saving-msg" id="saving-msg"></div>
+  </div>
+</div>
+
+<!-- Leaderboard -->
+<div id="leaderboard">
+  <h3>🏆 LEADERBOARD</h3>
+  <div class="lb-tabs">
+    <div class="lb-tab active" onclick="switchTab('easy')">쉬움</div>
+    <div class="lb-tab" onclick="switchTab('medium')">보통</div>
+    <div class="lb-tab" onclick="switchTab('hard')">어려움</div>
+  </div>
+  <div id="lb-body"><div class="lb-loading">loading...</div></div>
+</div>
+
+<footer>
+  <kbd>좌클릭</kbd> 열기 &nbsp;·&nbsp; <kbd>우클릭</kbd> 깃발 꽂기<br>
+  게임 클리어 시 기록이 순위표에 저장됩니다
+</footer>
+
+<script>
+// ══════════════════════════════════════════════
+// ⚙️  CONFIG — Apps Script 웹앱 URL을 여기에 입력하세요
+// ══════════════════════════════════════════════
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz5TqgGnnfIpXdXCY_YiSvLSXWfkgG-4xA51iZxg-45wW1-j_qzMX-NQFiYju7RrnVB/exec';
+
+// ── Difficulty presets ──
+const PRESETS = {
+  easy:   { rows: 9,  cols: 9,  mines: 10 },
+  medium: { rows: 16, cols: 16, mines: 40 },
+  hard:   { rows: 16, cols: 30, mines: 99 },
+};
+
+// ── Game state ──
+let grid = [], revealed = [], flagged = [];
+let rows, cols, totalMines, minesLeft;
+let gameStarted = false, gameOver = false;
+let timerInterval = null, elapsed = 0;
+let currentDifficulty = 'medium';
+let finalTime = 0;
+let lbData = { easy: null, medium: null, hard: null };
+let activeLbTab = 'easy';
+
+// ── Init ──
+window.addEventListener('DOMContentLoaded', () => {
+  newGame();
+  loadLeaderboard();
+});
+
+function newGame() {
+  clearInterval(timerInterval);
+  currentDifficulty = document.getElementById('difficulty').value;
+  const p = PRESETS[currentDifficulty];
+  rows = p.rows; cols = p.cols; totalMines = p.mines;
+  minesLeft = totalMines;
+  gameStarted = false; gameOver = false;
+  elapsed = 0;
+  document.getElementById('timer-val').textContent = '0';
+  document.getElementById('mine-count').textContent = minesLeft;
+  document.getElementById('face').textContent = '🙂';
+
+  // init arrays
+  grid     = Array.from({length: rows}, () => Array(cols).fill(0));
+  revealed = Array.from({length: rows}, () => Array(cols).fill(false));
+  flagged  = Array.from({length: rows}, () => Array(cols).fill(false));
+
+  renderBoard();
+}
+
+// ── Place mines after first click ──
+function placeMines(safeR, safeC) {
+  let placed = 0;
+  while (placed < totalMines) {
+    const r = Math.floor(Math.random() * rows);
+    const c = Math.floor(Math.random() * cols);
+    if (grid[r][c] === -1) continue;
+    if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue;
+    grid[r][c] = -1;
+    placed++;
+  }
+  // calculate numbers
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      if (grid[r][c] !== -1)
+        grid[r][c] = countAdjMines(r, c);
+}
+
+function countAdjMines(r, c) {
+  let n = 0;
+  for (let dr = -1; dr <= 1; dr++)
+    for (let dc = -1; dc <= 1; dc++) {
+      const nr = r+dr, nc = c+dc;
+      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] === -1) n++;
+    }
+  return n;
+}
+
+// ── Render ──
+function renderBoard() {
+  const board = document.getElementById('board');
+  board.style.gridTemplateColumns = `repeat(${cols}, 32px)`;
+  board.innerHTML = '';
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r; cell.dataset.c = c;
+      cell.addEventListener('click',       handleLeft);
+      cell.addEventListener('contextmenu', handleRight);
+      board.appendChild(cell);
+    }
+}
+
+function updateCell(r, c) {
+  const cell = document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+  if (!cell) return;
+  cell.className = 'cell';
+  cell.textContent = '';
+  if (flagged[r][c]) { cell.textContent = '🚩'; cell.classList.add('flagged'); return; }
+  if (!revealed[r][c]) return;
+  cell.classList.add('revealed');
+  const v = grid[r][c];
+  if (v === -1) { cell.textContent = '💣'; cell.classList.add('mine-hit'); }
+  else if (v > 0) { cell.textContent = v; cell.classList.add(`n${v}`); }
+}
+
+// ── Input handlers ──
+function handleLeft(e) {
+  const r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
+  if (gameOver || revealed[r][c] || flagged[r][c]) return;
+
+  if (!gameStarted) {
+    gameStarted = true;
+    placeMines(r, c);
+    timerInterval = setInterval(() => {
+      elapsed++;
+      document.getElementById('timer-val').textContent = elapsed;
+    }, 1000);
+  }
+
+  reveal(r, c);
+  checkWin();
+}
+
+function handleRight(e) {
+  e.preventDefault();
+  const r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
+  if (gameOver || revealed[r][c]) return;
+  flagged[r][c] = !flagged[r][c];
+  minesLeft += flagged[r][c] ? -1 : 1;
+  document.getElementById('mine-count').textContent = minesLeft;
+  updateCell(r, c);
+}
+
+// ── Reveal logic ──
+function reveal(r, c) {
+  if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+  if (revealed[r][c] || flagged[r][c]) return;
+  revealed[r][c] = true;
+  updateCell(r, c);
+
+  if (grid[r][c] === -1) { triggerLoss(r, c); return; }
+  if (grid[r][c] === 0)
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++)
+        reveal(r+dr, c+dc);
+}
+
+function triggerLoss(hitR, hitC) {
+  clearInterval(timerInterval);
+  gameOver = true;
+  document.getElementById('face').textContent = '💀';
+  // show all mines
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      if (grid[r][c] === -1 && !(r === hitR && c === hitC)) {
+        const cell = document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+        if (cell && !flagged[r][c]) { cell.textContent = '💣'; cell.classList.add('mine-revealed'); }
+      }
+  setTimeout(() => showModal(false), 400);
+}
+
+function checkWin() {
+  let unrevealed = 0;
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      if (!revealed[r][c]) unrevealed++;
+  if (unrevealed === totalMines) {
+    clearInterval(timerInterval);
+    gameOver = true;
+    finalTime = elapsed;
+    document.getElementById('face').textContent = '🏆';
+    setTimeout(() => showModal(true), 300);
+  }
+}
+
+// ── Modal ──
+function showModal(win) {
+  const overlay = document.getElementById('overlay');
+  const title   = document.getElementById('result-title');
+  const stats   = document.getElementById('result-stats');
+  const nameSection = document.getElementById('name-section');
+  const savingMsg   = document.getElementById('saving-msg');
+
+  title.textContent = win ? '🎉 클리어!' : '💥 실패';
+  title.className   = win ? 'win' : 'lose';
+  const diffLabel = { easy: '쉬움', medium: '보통', hard: '어려움' }[currentDifficulty];
+  stats.innerHTML = win
+    ? `난이도: <span>${diffLabel}</span> &nbsp;·&nbsp; 시간: <span>${finalTime}초</span>`
+    : `난이도: <span>${diffLabel}</span> &nbsp;·&nbsp; 아쉽네요 😅`;
+
+  nameSection.style.display = win ? 'block' : 'none';
+  document.getElementById('save-btn').style.display = win ? '' : 'none';
+  savingMsg.textContent = '';
+  document.getElementById('player-name').value = '';
+  overlay.classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('overlay').classList.remove('show');
+}
+
+// ── Save to Sheets ──
+async function saveScore() {
+  const name = document.getElementById('player-name').value.trim();
+  if (!name) { alert('이름을 입력해 주세요!'); return; }
+  if (APPS_SCRIPT_URL === 'YOUR_APPS_SCRIPT_WEB_APP_URL_HERE') {
+    alert('Apps Script URL을 설정해 주세요!\n\nminesweeper.html 파일의 APPS_SCRIPT_URL 변수에 배포된 웹앱 URL을 입력하세요.');
+    return;
+  }
+
+  const saveBtn = document.getElementById('save-btn');
+  const savingMsg = document.getElementById('saving-msg');
+  saveBtn.disabled = true;
+  savingMsg.textContent = '저장 중...';
+
+  try {
+    const params = new URLSearchParams({
+      action: 'save',
+      name,
+      time: finalTime,
+      difficulty: currentDifficulty,
+    });
+    const res = await fetch(`${APPS_SCRIPT_URL}?${params}`);
+    const json = await res.json();
+    if (json.status === 'ok') {
+      savingMsg.textContent = '✅ 저장 완료!';
+      lbData[currentDifficulty] = null; // invalidate cache
+      loadLeaderboard();
+      setTimeout(closeModal, 1200);
+    } else {
+      savingMsg.textContent = '❌ 저장 실패: ' + (json.error || '알 수 없는 오류');
+      saveBtn.disabled = false;
+    }
+  } catch (err) {
+    savingMsg.textContent = '❌ 네트워크 오류: ' + err.message;
+    saveBtn.disabled = false;
+  }
+}
+
+// ── Leaderboard ──
+function switchTab(diff) {
+  activeLbTab = diff;
+  document.querySelectorAll('.lb-tab').forEach((el, i) => {
+    el.classList.toggle('active', ['easy','medium','hard'][i] === diff);
+  });
+  renderLeaderboard();
+}
+
+async function loadLeaderboard() {
+  if (APPS_SCRIPT_URL === 'YOUR_APPS_SCRIPT_WEB_APP_URL_HERE') {
+    document.getElementById('lb-body').innerHTML = '<div class="lb-empty">Apps Script URL을 설정하면<br>순위가 표시됩니다</div>';
+    return;
+  }
+  document.getElementById('lb-body').innerHTML = '<div class="lb-loading">loading...</div>';
+  try {
+    const res  = await fetch(`${APPS_SCRIPT_URL}?action=load`);
+    const json = await res.json();
+    if (json.status === 'ok') {
+      lbData = json.data;
+      renderLeaderboard();
+    } else {
+      document.getElementById('lb-body').innerHTML = '<div class="lb-empty">불러오기 실패</div>';
+    }
+  } catch {
+    document.getElementById('lb-body').innerHTML = '<div class="lb-empty">네트워크 오류</div>';
+  }
+}
+
+function renderLeaderboard() {
+  const data = lbData[activeLbTab];
+  const body = document.getElementById('lb-body');
+  if (!data || data.length === 0) {
+    body.innerHTML = '<div class="lb-empty">아직 기록이 없습니다</div>';
+    return;
+  }
+  const rankIcons = ['🥇','🥈','🥉'];
+  const rows_html = data.map((row, i) => `
+    <tr>
+      <td class="rank ${i < 3 ? 'rank-'+(i+1) : ''}">${rankIcons[i] || (i+1)}</td>
+      <td class="name">${escHtml(row.name)}</td>
+      <td class="time">${row.time}s</td>
+      <td class="date">${row.date}</td>
+    </tr>`).join('');
+  body.innerHTML = `
+    <table class="lb-table">
+      <thead><tr>
+        <th>#</th><th>이름</th><th>시간</th><th>날짜</th>
+      </tr></thead>
+      <tbody>${rows_html}</tbody>
+    </table>`;
+}
+
+function escHtml(str) {
+  return str.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+</script>
+</body>
+</html>
